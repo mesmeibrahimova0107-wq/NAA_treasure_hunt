@@ -1,0 +1,1497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NAA Treasure Hunt: NAACC Invitation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      overflow-x: hidden;
+    }
+    .font-serif-poster {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 12px rgba(56, 189, 248, 0.5); }
+      50% { box-shadow: 0 0 24px rgba(56, 189, 248, 0.9); }
+    }
+    .glow-card {
+      animation: pulseGlow 2s infinite;
+    }
+    .poster-qr-box canvas,
+    .poster-qr-box img {
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+      image-rendering: pixelated;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Top Control & Status Bar (HUD) -->
+  <header class="bg-slate-900/95 border-b border-slate-800 px-4 py-2.5 shadow-lg z-20">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <!-- Game Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-md font-extrabold text-white text-lg">
+          ✈️
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">
+            NAA Treasure Hunt
+          </h1>
+          <p class="text-xs text-sky-400 font-medium">National Aviation Academy • Campus Room-Escape</p>
+        </div>
+      </div>
+
+      <!-- Energy / Lives & Inventory -->
+      <div class="flex items-center gap-3 sm:gap-5 flex-wrap">
+        <!-- Energy -->
+        <div class="flex items-center gap-2 bg-slate-800/90 px-3 py-1.5 rounded-xl border border-slate-700">
+          <span class="text-xs font-semibold text-slate-300">Energy:</span>
+          <div id="livesDisplay" class="flex items-center gap-1 text-base">
+            ❤️❤️❤️
+          </div>
+        </div>
+
+        <!-- Backpack / Inventory -->
+        <div class="flex items-center gap-2 bg-slate-800/90 px-3 py-1.5 rounded-xl border border-slate-700">
+          <span class="text-xs font-semibold text-slate-300">Bag:</span>
+          <div id="inventoryDisplay" class="flex items-center gap-1.5 text-xs font-medium">
+            <span id="invCard" class="px-2 py-0.5 rounded-md bg-slate-700/60 text-slate-400 border border-slate-600/50">
+              🪪 No ID Card
+            </span>
+            <span id="invClueCount" class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              📜 Clues: 0/4
+            </span>
+          </div>
+        </div>
+
+        <!-- Map Legend & Sound Controls -->
+        <div class="flex items-center gap-2">
+          <button id="toggleLegendBtn" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-95 transition text-xs font-semibold text-white shadow cursor-pointer">
+            🗺️ Buildings
+          </button>
+          <button id="muteBtn" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm transition cursor-pointer" title="Toggle Sound">
+            🔊
+          </button>
+          <button id="restartTopBtn" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm transition cursor-pointer" title="Restart Game">
+            🔄
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Game Area -->
+  <main class="flex-1 flex flex-col lg:flex-row max-w-7xl w-full mx-auto p-2 sm:p-4 gap-3 sm:gap-4 relative overflow-x-hidden">
+
+    <!-- Left / Top Clue Card & Controls -->
+    <aside class="lg:w-80 flex flex-col gap-3 shrink-0">
+      <!-- Active Clue Panel -->
+      <div class="bg-slate-900 border border-sky-500/40 rounded-2xl p-4 shadow-xl glow-card">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+            📌 Current Clue
+          </span>
+          <span id="stepBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">
+            Stage 1/6
+          </span>
+        </div>
+        <h2 id="clueTitle" class="text-sm sm:text-base font-bold text-white mb-1.5">
+          Entrance Gate Locked!
+        </h2>
+        <p id="clueText" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          To pass the main turnstile, you need your Student ID Card. Look near the bench on the left outside the entrance — your Student ID Card is shining there!
+        </p>
+
+        <!-- Interactive Check / Collect Button -->
+        <div class="mt-3 pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+          <button id="actionBtn" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-lg transition active:scale-95 cursor-pointer flex items-center justify-center gap-2">
+            <span>🔍 Inspect / Collect (E)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Controls Info -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 text-xs text-slate-400 space-y-1.5 hidden sm:block">
+        <div class="font-semibold text-slate-200 mb-1">🎮 Controls & Rules:</div>
+        <p>• Move with <span class="text-white font-semibold">W, A, S, D</span> or <span class="text-white font-semibold">Arrow Keys</span> (Hold <span class="text-white font-semibold">Shift</span> to sprint).</p>
+        <p>• Press <span class="text-white font-semibold">E</span> or <span class="text-white font-semibold">Space</span> to inspect doors & items.</p>
+        <p>• Stay out of the <span class="text-rose-400 font-semibold">Teachers'</span> red vision cones, or you will be stopped for extra questions and lose energy!</p>
+      </div>
+
+      <!-- Campus Buildings Directory -->
+      <div id="legendPanel" class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-lg hidden lg:block max-h-72 overflow-y-auto">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5 flex items-center gap-1.5">
+          🏛️ NAA Campus Buildings
+        </h3>
+        <ul class="space-y-1.5 text-xs">
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-bold">1</span><span>Building 1: Economics & Law Faculty</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-bold">2</span><span>Building 2: Academic Block II</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-bold">3</span><span>Building 3: Aerospace & Transport</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-bold">4</span><span>Building 4: Air Transport Faculty</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-amber-400 font-bold">5</span><span>Building 5: Physics & Technology</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-amber-400 font-bold">6</span><span>Building 6: IT Center</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-bold">7</span><span>Building 7: Hotel Academy</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-bold">8</span><span>Building 8: Pilot Training Center (IATA)</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-bold">9</span><span>Building 9: Sports Complex</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 font-bold">10</span><span>Building 10: Student Creativity House</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-amber-400 font-bold">11</span><span>Building 11: Fast Food</span></li>
+          <li class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-bold">12</span><span>Building 12: Campus Store</span></li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- Central Game Canvas -->
+    <section class="flex-1 flex flex-col items-center justify-center relative bg-slate-900 rounded-2xl border border-slate-800 shadow-2xl overflow-hidden min-h-[420px] sm:min-h-[580px]">
+      <div id="canvasWrapper" class="w-full h-full flex-1 flex items-center justify-center relative">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- On-screen Toast Notification -->
+        <div id="toastBanner" class="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-slate-950/90 border border-sky-400/60 text-white text-xs sm:text-sm font-semibold shadow-xl opacity-0 transition-opacity duration-300 text-center max-w-[90%]">
+          Notification
+        </div>
+
+        <!-- Compact, Sleek Floating Touch Controls (Mobile / Tablet) -->
+        <div class="lg:hidden absolute bottom-2.5 left-2.5 right-2.5 flex items-end justify-between pointer-events-none z-20">
+          <!-- Mini Semi-Transparent D-Pad -->
+          <div class="pointer-events-auto grid grid-cols-3 gap-1 w-24 h-24 bg-slate-950/35 backdrop-blur-sm p-1.5 rounded-2xl border border-white/10 shadow-md">
+            <div></div>
+            <button data-dir="up" aria-label="Move Up" class="dpad-btn bg-white/15 active:bg-sky-500/80 rounded-lg flex items-center justify-center font-bold text-white text-xs shadow transition">▲</button>
+            <div></div>
+            <button data-dir="left" aria-label="Move Left" class="dpad-btn bg-white/15 active:bg-sky-500/80 rounded-lg flex items-center justify-center font-bold text-white text-xs shadow transition">◀</button>
+            <div class="rounded-full bg-white/5"></div>
+            <button data-dir="right" aria-label="Move Right" class="dpad-btn bg-white/15 active:bg-sky-500/80 rounded-lg flex items-center justify-center font-bold text-white text-xs shadow transition">▶</button>
+            <div></div>
+            <button data-dir="down" aria-label="Move Down" class="dpad-btn bg-white/15 active:bg-sky-500/80 rounded-lg flex items-center justify-center font-bold text-white text-xs shadow transition">▼</button>
+            <div></div>
+          </div>
+
+          <!-- Compact Semi-Transparent Interact Button -->
+          <button id="mobileActionBtn" class="pointer-events-auto w-14 h-14 rounded-2xl bg-emerald-500/75 active:bg-emerald-400 backdrop-blur-sm border border-emerald-200/30 text-white font-extrabold text-[10px] shadow-lg flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+            <span class="text-sm leading-none">🔍</span>
+            <span>USE</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Room Puzzle / Investigation Modal -->
+  <div id="roomModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4 z-40">
+    <div class="bg-slate-900 border border-sky-500/50 rounded-2xl max-w-md w-full p-6 shadow-2xl transform transition-all">
+      <div class="flex items-center justify-between mb-3">
+        <span id="roomModalBadge" class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 text-xs font-bold">
+          Room Investigation
+        </span>
+        <button id="closeRoomModal" class="text-slate-400 hover:text-white text-lg font-bold cursor-pointer">✕</button>
+      </div>
+      <h3 id="roomModalTitle" class="text-lg font-extrabold text-white mb-2">Building Title</h3>
+      <p id="roomModalDesc" class="text-sm text-slate-300 mb-4 leading-relaxed">Description</p>
+      <div id="roomModalOptions" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- Game Over (Caught by Teachers) Modal -->
+  <div id="gameOverModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-rose-500/50 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl">
+      <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-3xl">
+        📚
+      </div>
+      <h2 class="text-2xl font-extrabold text-white mb-2">Stopped by the Teachers!</h2>
+      <p class="text-sm text-slate-300 mb-5 leading-relaxed">
+        You drew too much attention in the campus corridors and ran out of energy answering pop quizzes from Teacher Ahmadov, Teacher Abdullayev, and Teacher Mammadova. Try again to sneak past them and find the treasure!
+      </p>
+      <button id="retryGameBtn" class="w-full py-3 rounded-xl bg-gradient-to-r from-rose-500 to-orange-500 hover:from-rose-400 hover:to-orange-400 text-white font-bold shadow-lg transition cursor-pointer">
+        🔄 Try Again
+      </button>
+    </div>
+  </div>
+
+  <!-- VICTORY MODAL: OFFICIAL NAACC INVITATION POSTER -->
+  <div id="victoryModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md hidden items-center justify-center p-3 sm:p-5 z-50 overflow-y-auto">
+    <div class="relative bg-white text-[#14284b] rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border-4 border-sky-400 my-auto">
+
+      <!-- Confetti Canvas -->
+      <canvas id="confettiCanvas" class="pointer-events-none absolute inset-0 w-full h-full z-30"></canvas>
+
+      <!-- Subtle Poster Background Landmarks & Doodles -->
+      <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none">
+        <!-- Center Statue of Liberty Silhouette -->
+        <svg class="w-48 h-80 absolute top-20 left-1/2 -translate-x-1/2 text-slate-400/20" viewBox="0 0 140 240" fill="currentColor">
+          <path d="M66 10 L70 2 L74 10 L82 6 L78 15 L88 15 L81 22 L76 22 L76 34 L86 44 L86 68 L104 42 L101 34 L108 26 L112 33 L119 29 L115 38 L122 43 L113 46 L92 84 L92 152 L114 176 L114 236 L26 236 L26 176 L50 152 L50 88 L36 74 L30 62 L35 56 L42 64 L54 78 L54 34 L54 22 L48 22 L41 15 L51 15 L47 6 L55 10 L59 2 L63 10 Z"/>
+          <rect x="20" y="218" width="100" height="18" rx="2"/>
+        </svg>
+
+        <!-- Subtle Background "HELLO!" Poster Watermark -->
+        <div class="w-full text-center absolute top-[54%] left-1/2 -translate-x-1/2 -translate-y-1/2 text-slate-400/20 font-extrabold tracking-[0.16em] text-5xl sm:text-6xl leading-none">
+          HELLO!
+        </div>
+
+        <!-- Left & Right Tower / Big Ben Architectural Outline -->
+        <svg class="w-36 h-56 absolute bottom-12 left-0 text-slate-400/20" viewBox="0 0 120 180" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="18" y="45" width="24" height="135"/>
+          <polygon points="16,45 30,12 44,45"/>
+          <circle cx="30" cy="64" r="7"/>
+          <rect x="78" y="45" width="24" height="135"/>
+          <polygon points="76,45 90,12 104,45"/>
+          <circle cx="90" cy="64" r="7"/>
+          <path d="M42 110 H78 V180 H42 Z"/>
+          <path d="M48 110 C48 86, 72 86, 72 110"/>
+          <line x1="0" y1="145" x2="120" y2="145"/>
+        </svg>
+
+        <svg class="w-36 h-56 absolute bottom-12 right-0 text-slate-400/20" viewBox="0 0 120 180" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="18" y="45" width="24" height="135"/>
+          <polygon points="16,45 30,12 44,45"/>
+          <circle cx="30" cy="64" r="7"/>
+          <rect x="78" y="45" width="24" height="135"/>
+          <polygon points="76,45 90,12 104,45"/>
+          <circle cx="90" cy="64" r="7"/>
+          <path d="M42 110 H78 V180 H42 Z"/>
+          <path d="M48 110 C48 86, 72 86, 72 110"/>
+          <line x1="0" y1="145" x2="120" y2="145"/>
+        </svg>
+
+        <!-- Curved Ribbon Lines on Right -->
+        <svg class="w-44 h-64 absolute bottom-16 right-0 text-slate-500/25" viewBox="0 0 160 220" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M165 18 C110 25, 105 75, 138 102 C162 122, 95 148, 72 185"/>
+          <path d="M165 42 C122 50, 120 88, 148 112 C168 130, 112 158, 92 205"/>
+          <path d="M165 68 C134 76, 134 102, 155 124 C170 140, 128 172, 114 220"/>
+        </svg>
+
+        <!-- Bottom-Left Open Book & Speech Bubbles -->
+        <svg class="w-24 h-20 absolute bottom-2 left-2 text-slate-600/35" viewBox="0 0 96 80" fill="none" stroke="currentColor" stroke-width="2">
+          <ellipse cx="22" cy="18" rx="11" ry="8" fill="#f3d2d2" stroke="#8b5e5e" stroke-width="1.5"/>
+          <ellipse cx="38" cy="11" rx="11" ry="8" fill="#f3d2d2" stroke="#8b5e5e" stroke-width="1.5"/>
+          <path d="M12 56 C24 50, 38 52, 48 58 C58 52, 72 50, 84 56 L84 72 C72 66, 58 68, 48 74 C38 68, 24 66, 12 72 Z" fill="#f8fafc" stroke="#475569"/>
+          <line x1="48" y1="58" x2="48" y2="74"/>
+          <line x1="20" y1="61" x2="40" y2="63"/><line x1="20" y1="66" x2="40" y2="68"/>
+          <line x1="56" y1="63" x2="76" y2="61"/><line x1="56" y1="68" x2="76" y2="66"/>
+        </svg>
+
+        <!-- Bottom-Right 'A' Globe Bubble -->
+        <svg class="w-20 h-20 absolute bottom-2 right-2 text-slate-600/35" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M22 62 L14 70 L20 52 C14 46, 14 34, 22 26 C32 16, 54 16, 64 26 C72 36, 70 54, 58 62 C46 70, 32 68, 22 62 Z" fill="#dbeafe" stroke="#475569"/>
+          <text x="27" y="47" font-size="18" font-weight="800" fill="#1e293b" stroke="none">A</text>
+          <circle cx="52" cy="41" r="10" stroke="#334155" stroke-width="1.5"/>
+          <ellipse cx="52" cy="41" rx="4.5" ry="10" stroke="#334155" stroke-width="1.2"/>
+          <line x1="42" y1="41" x2="62" y2="41" stroke="#334155" stroke-width="1.2"/>
+        </svg>
+      </div>
+
+      <!-- Top Angled Flags & Emblems Header -->
+      <div class="relative z-10 pt-3 px-4 pb-2">
+        <!-- Top-Left Angled UK Flag -->
+        <svg class="w-28 h-20 sm:w-32 sm:h-24 absolute -top-2 -left-3 -rotate-12 shadow-md rounded-br-lg" viewBox="0 0 72 48">
+          <rect width="72" height="48" fill="#012169"/>
+          <path d="M0,0 L72,48 M72,0 L0,48" stroke="#ffffff" stroke-width="8"/>
+          <path d="M0,0 L72,48 M72,0 L0,48" stroke="#C8102E" stroke-width="4.2"/>
+          <path d="M36,0 v48 M0,24 h72" stroke="#ffffff" stroke-width="13"/>
+          <path d="M36,0 v48 M0,24 h72" stroke="#C8102E" stroke-width="7.8"/>
+        </svg>
+
+        <!-- Top-Right Angled USA Flag -->
+        <svg class="w-28 h-20 sm:w-32 sm:h-24 absolute -top-2 -right-3 rotate-12 shadow-md rounded-bl-lg" viewBox="0 0 72 48">
+          <rect width="72" height="48" fill="#B22234"/>
+          <path d="M0,5.5 h72 M0,13 h72 M0,20.5 h72 M0,28 h72 M0,35.5 h72 M0,43 h72" stroke="#ffffff" stroke-width="3.4"/>
+          <rect width="32" height="26" fill="#3C3B6E"/>
+          <g fill="#ffffff">
+            <circle cx="6" cy="5" r="1.4"/><circle cx="13" cy="5" r="1.4"/><circle cx="20" cy="5" r="1.4"/><circle cx="27" cy="5" r="1.4"/>
+            <circle cx="9.5" cy="10" r="1.4"/><circle cx="16.5" cy="10" r="1.4"/><circle cx="23.5" cy="10" r="1.4"/>
+            <circle cx="6" cy="15" r="1.4"/><circle cx="13" cy="15" r="1.4"/><circle cx="20" cy="15" r="1.4"/><circle cx="27" cy="15" r="1.4"/>
+            <circle cx="9.5" cy="20" r="1.4"/><circle cx="16.5" cy="20" r="1.4"/><circle cx="23.5" cy="20" r="1.4"/>
+          </g>
+        </svg>
+
+        <!-- Center Emblems: MILLİ AVİASİYA AKADEMİYASI, TGT, NAACC CONVERSATION CLUB -->
+        <div class="relative z-10 flex items-start justify-center gap-3 sm:gap-5 pt-2 pb-1">
+          <!-- Emblem 1: Milli Aviasiya Akademiyası -->
+          <div class="flex flex-col items-center text-center max-w-[92px]">
+            <svg class="w-12 h-7 text-[#1e3a8a]" viewBox="0 0 64 36" fill="none">
+              <path d="M6 25 C22 14, 42 10, 58 12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M24 19 L46 8 L41 16 L51 17 L28 24 Z" fill="currentColor"/>
+              <path d="M12 29 C26 22, 42 20, 56 22" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span class="text-[8px] sm:text-[9px] font-bold tracking-tight text-slate-700 leading-[1.15] mt-0.5">
+              MİLLİ AVİASİYA<br/>AKADEMİYASI
+            </span>
+          </div>
+
+          <!-- Emblem 2: TGT -->
+          <div class="flex flex-col items-center text-center max-w-[78px]">
+            <div class="w-8 h-8 border-2 border-[#1d4ed8] flex items-center justify-center bg-white/80">
+              <span class="text-[10px] font-black tracking-tight text-[#1d4ed8]">TGT</span>
+            </div>
+            <span class="text-[7px] font-semibold tracking-tight text-slate-500 leading-[1.15] mt-1">
+              MİLLİ AVİASİYA AKADEMİYASI
+            </span>
+          </div>
+
+          <!-- Emblem 3: NAACC Conversation Club -->
+          <div class="flex flex-col items-center text-center max-w-[96px]">
+            <svg class="w-11 h-9 text-[#111827]" viewBox="0 0 56 44" fill="none">
+              <path d="M6 22 L21 17 L17 22 L24 23 L10 27 Z" fill="currentColor"/>
+              <path d="M50 22 L35 17 L39 22 L32 23 L46 27 Z" fill="currentColor"/>
+              <rect x="24" y="6" width="8" height="14" rx="4" fill="currentColor"/>
+              <path d="M21 15 C21 20, 35 20, 35 15" stroke="currentColor" stroke-width="1.8" fill="none"/>
+              <line x1="28" y1="20" x2="28" y2="26" stroke="currentColor" stroke-width="2"/>
+              <line x1="23" y1="26" x2="33" y2="26" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span class="text-[8.5px] sm:text-[9.5px] font-extrabold tracking-tight text-[#111827] leading-none">
+              NAACC
+            </span>
+            <span class="text-[6.5px] font-bold tracking-wider text-slate-600 leading-tight mt-0.5">
+              CONVERSATION CLUB
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Invitation Poster Main Body -->
+      <div class="px-5 sm:px-7 pt-2 pb-5 text-center relative z-10">
+        <div class="inline-block px-3 py-0.5 rounded-full bg-emerald-100/90 text-emerald-800 text-[11px] font-bold mb-2">
+          🎉 Congratulations! You Found the Treasure!
+        </div>
+
+        <h2 class="font-serif-poster text-2xl sm:text-[32px] font-bold text-[#15294b] leading-[1.18]">
+          Registration is now open<br/>for NAACC
+        </h2>
+
+        <p class="font-serif-poster text-xs sm:text-[15px] text-[#283c5e] mt-3 leading-snug max-w-md mx-auto">
+          Ready to improve your English speaking skills<br/>in a friendly and engaging environment?
+        </p>
+
+        <!-- Five Poster Bullet Points -->
+        <ul class="text-left max-w-[275px] mx-auto mt-4 space-y-1.5 text-xs sm:text-[14px] text-[#172b4d] font-medium leading-snug">
+          <li class="flex items-start gap-2"><span class="text-[#15294b] font-bold">•</span><span>Discuss real-life topics</span></li>
+          <li class="flex items-start gap-2"><span class="text-[#15294b] font-bold">•</span><span>Meet new people and expand your network</span></li>
+          <li class="flex items-start gap-2"><span class="text-[#15294b] font-bold">•</span><span>Build confidence in speaking English</span></li>
+          <li class="flex items-start gap-2"><span class="text-[#15294b] font-bold">•</span><span>Take part in conversations and activities</span></li>
+          <li class="flex items-start gap-2"><span class="text-[#15294b] font-bold">•</span><span>Learn in a supportive environment</span></li>
+        </ul>
+
+        <!-- Poster Bio Registration Callout -->
+        <div class="mt-4">
+          <p class="font-serif-poster text-sm sm:text-[17px] font-medium text-[#991b1b] leading-snug">
+            Register via the link in our bio
+          </p>
+        </div>
+
+        <!-- Two Real Scannable QR Codes ("Register link" & "İnstagram") -->
+        <div class="mt-5 flex items-start justify-center gap-6 sm:gap-8">
+          <div class="flex flex-col items-center">
+            <div class="p-1.5 bg-white border border-slate-300 rounded-md shadow-sm">
+              <div id="qrInstagramContainer" class="poster-qr-box w-[96px] h-[96px] sm:w-[104px] sm:h-[104px]" aria-label="Instagram QR code"></div>
+            </div>
+            <a id="instagramLinkLabel" href="#instagram" target="_blank" rel="noopener noreferrer" class="font-serif-poster text-xs sm:text-sm font-semibold text-[#991b1b] hover:underline mt-1.5">
+              İnstagram
+            </a>
+          </div>
+        </div>
+
+        <!-- Contact Lines -->
+        <div class="mt-4 text-xs sm:text-[14px] font-medium text-[#15294b] leading-relaxed">
+          <div>Contact us: <span id="posterHandleText" class="font-semibold">@naaconversationclub</span></div>
+          <div id="posterEmailText" class="text-[#1e3a5f]">naaconversationclub@gmail.com</div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="mt-4 flex flex-col sm:flex-row gap-2.5">
+          <button id="shareInviteBtn" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-lg transition cursor-pointer flex items-center justify-center gap-1.5">
+            <span>📤 Share / Copy Invite</span>
+          </button>
+          <button id="playAgainVictoryBtn" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#162b4d] to-sky-700 hover:from-sky-800 hover:to-sky-600 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-lg transition cursor-pointer">
+            🔄 Play Again
+          </button>
+        </div>
+        <p id="copyFeedback" class="text-[11px] font-bold text-emerald-700 mt-2 h-4 opacity-0 transition-opacity">
+          ✅ Invitation message copied to clipboard!
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * NATIONAL AVIATION ACADEMY (NAA) - 2D ROOM-ESCAPE & TREASURE HUNT
+     * =========================================================================
+     */
+
+    // Poster link configuration: update registerUrl and instagramUrl with the
+    // exact destination URLs from the two QR codes in your poster image.
+    const NAACC_CONFIG = {
+      registerUrl: "https://forms.gle/naacc-registration",
+      instagramUrl: "https://www.instagram.com/naaconversationclub/",
+      handle: "@naaconversationclub",
+      email: "naaconversationclub@gmail.com"
+    };
+
+    // --- SOUND FX SYSTEM (Web Audio API - no external files required) ---
+    const SoundFX = (() => {
+      let ctx = null;
+      let muted = false;
+
+      function ensureCtx() {
+        if (!ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) ctx = new AudioContext();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume();
+        }
+      }
+
+      function playTone(freq, duration, type = 'sine', volume = 0.12, delay = 0) {
+        if (muted) return;
+        try {
+          ensureCtx();
+          if (!ctx) return;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+          gain.gain.setValueAtTime(volume, ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + delay);
+          osc.stop(ctx.currentTime + delay + duration);
+        } catch (e) {
+          // Ignore if audio context is restricted
+        }
+      }
+
+      return {
+        toggleMute() {
+          muted = !muted;
+          return muted;
+        },
+        pickup() {
+          playTone(587.33, 0.12, 'triangle', 0.15, 0);
+          playTone(880, 0.22, 'triangle', 0.15, 0.1);
+        },
+        unlock() {
+          playTone(440, 0.1, 'sine', 0.14, 0);
+          playTone(554.37, 0.1, 'sine', 0.14, 0.08);
+          playTone(659.25, 0.25, 'sine', 0.16, 0.16);
+        },
+        clue() {
+          playTone(523.25, 0.12, 'triangle', 0.14, 0);
+          playTone(659.25, 0.12, 'triangle', 0.14, 0.1);
+          playTone(783.99, 0.28, 'triangle', 0.16, 0.2);
+        },
+        caught() {
+          playTone(220, 0.18, 'sawtooth', 0.15, 0);
+          playTone(164.81, 0.3, 'sawtooth', 0.15, 0.15);
+        },
+        victory() {
+          const notes = [523.25, 659.25, 783.99, 1046.50];
+          notes.forEach((n, idx) => {
+            playTone(n, 0.25, 'triangle', 0.16, idx * 0.12);
+          });
+        }
+      };
+    })();
+
+    // --- CAMPUS MAP DIMENSIONS ---
+    const WORLD_W = 860;
+    const WORLD_H = 1120;
+
+    // Campus Buildings List (English labels matching the NAA map)
+    const BUILDINGS = [
+      { id: 1, num: "1", name: "Building 1", sub: "Economics & Law", x: 95, y: 125, w: 95, h: 170, color: "#475569", doorX: 190, doorY: 210 },
+      { id: 6, num: "6", name: "IT Center", sub: "Information Technology", x: 255, y: 65, w: 105, h: 115, color: "#334155", doorX: 308, doorY: 180 },
+      { id: 4, num: "4", name: "Building 4", sub: "Air Transport", x: 405, y: 55, w: 175, h: 105, color: "#475569", doorX: 490, doorY: 160 },
+      { id: 7, num: "7", name: "Hotel Academy", sub: "Guest Complex", x: 635, y: 65, w: 145, h: 95, color: "#475569", doorX: 705, doorY: 160 },
+      { id: 2, num: "2", name: "Building 2", sub: "Academic Block II", x: 105, y: 375, w: 80, h: 145, color: "#475569", doorX: 185, doorY: 445 },
+      { id: 3, num: "3", name: "Building 3", sub: "Aerospace & Transport", x: 105, y: 520, w: 145, h: 105, color: "#475569", doorX: 250, doorY: 575 },
+      { id: 9, num: "9", name: "Sports Complex", sub: "Stadium & Gym", x: 325, y: 420, w: 165, h: 145, color: "#3b4252", doorX: 405, doorY: 565 },
+      { id: 11, num: "11", name: "Fast Food", sub: "Student Canteen", x: 185, y: 675, w: 85, h: 75, color: "#7c2d12", doorX: 270, doorY: 712 },
+      { id: 5, num: "5", name: "Building 5", sub: "Physics & Technology", x: 325, y: 675, w: 135, h: 120, color: "#334155", doorX: 392, doorY: 795 },
+      { id: 8, num: "8", name: "Pilot Center", sub: "IATA Institute", x: 585, y: 645, w: 135, h: 190, color: "#475569", doorX: 585, doorY: 740 },
+      { id: 12, num: "12", name: "Campus Store", sub: "Books & Supplies", x: 255, y: 815, w: 60, h: 65, color: "#475569", doorX: 315, doorY: 848 },
+      { id: 10, num: "10", name: "Creativity House", sub: "Student Clubs & Events", x: 565, y: 880, w: 185, h: 115, color: "#0f766e", doorX: 565, doorY: 935 }
+    ];
+
+    // Campus Walkways
+    const PATHS = [
+      { x: 375, y: 165, w: 46, h: 860 },
+      { x: 205, y: 175, w: 36, h: 480 },
+      { x: 530, y: 165, w: 38, h: 800 },
+      { x: 190, y: 175, w: 540, h: 36 },
+      { x: 205, y: 345, w: 360, h: 34 },
+      { x: 205, y: 625, w: 390, h: 38 },
+      { x: 265, y: 815, w: 310, h: 36 },
+      { x: 485, y: 920, w: 95, h: 36 },
+      { x: 230, y: 1015, w: 340, h: 90 }
+    ];
+
+    // Decorative Trees
+    const TREES = [
+      { x: 75, y: 720, r: 24 }, { x: 120, y: 760, r: 28 }, { x: 80, y: 830, r: 26 },
+      { x: 145, y: 870, r: 30 }, { x: 95, y: 935, r: 28 }, { x: 175, y: 950, r: 24 },
+      { x: 285, y: 260, r: 18 }, { x: 470, y: 260, r: 18 }, { x: 640, y: 260, r: 22 },
+      { x: 755, y: 320, r: 25 }, { x: 765, y: 520, r: 24 }, { x: 785, y: 780, r: 26 }
+    ];
+
+    // Storyline Stages & English Clues / Riddles
+    const STEPS = [
+      {
+        id: 0,
+        title: "Entrance Gate Locked!",
+        text: "To pass the main turnstile, you need your Student ID Card. Look near the bench on the left outside the entrance — your Student ID Card is shining there!",
+        targetType: "card",
+        targetId: "studentCard"
+      },
+      {
+        id: 1,
+        title: "Student ID Card Found!",
+        text: "Great job! Now walk up to the Main Entrance turnstile and scan your card to enter the campus.",
+        targetType: "gate",
+        targetId: "mainGate"
+      },
+      {
+        id: 2,
+        title: "Clue #1: IT Center (Building 6)",
+        text: "The turnstile is open! Your first clue note reads: «Head to the home of code and servers — Building 6 (IT Center), Room 204.»",
+        targetType: "building",
+        targetId: 6,
+        roomTitle: "Building 6: IT Center — Room 204",
+        roomDesc: "You found an encrypted note on the computer desk. Solve this quick riddle to unlock the next clue:",
+        question: "What does the abbreviation 'NAA' stand for?",
+        options: [
+          { text: "National Aviation Academy", correct: true },
+          { text: "Modern Art Association", correct: false },
+          { text: "Marine & Aerospace Agency", correct: false }
+        ]
+      },
+      {
+        id: 3,
+        title: "Clue #2: Building 5 (Physics & Technology)",
+        text: "Room 204 revealed the next hint: «Go to Building 5 (Physics & Technology Faculty), where robotics and electronics labs are located!»",
+        targetType: "building",
+        targetId: 5,
+        roomTitle: "Building 5 — Physics & Technology Faculty",
+        roomDesc: "There is a sealed envelope hidden behind the lab whiteboard! Answer correctly to open it:",
+        question: "Which of these specialties belongs to Building 5 (Physics & Technology)?",
+        options: [
+          { text: "Mechatronics and Robotics Engineering", correct: true },
+          { text: "Finance and Accounting", correct: false },
+          { text: "Jurisprudence (Law)", correct: false }
+        ]
+      },
+      {
+        id: 4,
+        title: "Clue #3: Fast Food (Building 11)",
+        text: "The envelope note says: «Treasure hunting makes you hungry! Take a quick stop at Building 11 (Fast Food) — the final clue awaits on the corner table.»",
+        targetType: "building",
+        targetId: 11,
+        roomTitle: "Building 11: Fast Food — Corner Table",
+        roomDesc: "On the table, you spot a badge featuring an airplane and a microphone logo. Flip the badge over to read the hidden club name:",
+        question: "Which student club uses the airplane & microphone logo?",
+        options: [
+          { text: "NAA Conversation Club (NAACC)", correct: true },
+          { text: "NAA Chess Society", correct: false },
+          { text: "Campus Hiking Club", correct: false }
+        ]
+      },
+      {
+        id: 5,
+        title: "Final Clue: Student Creativity House (Building 10)",
+        text: "Final message: «Ready to practice English, meet new people, and join exciting discussions? Come to Building 10 — Student Creativity House!»",
+        targetType: "building",
+        targetId: 10,
+        isFinal: true
+      }
+    ];
+
+    // --- GAME STATE ---
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const wrapper = document.getElementById("canvasWrapper");
+
+    let state = {
+      step: 0,
+      lives: 3,
+      hasCard: false,
+      gateUnlocked: false,
+      invulnerableTimer: 0,
+      gameOver: false,
+      victory: false,
+      modalOpen: false,
+      time: 0,
+      player: {
+        x: 410,
+        y: 1075,
+        r: 15,
+        speed: 3.4,
+        dirX: 0,
+        dirY: -1
+      },
+      cardItem: {
+        x: 270,
+        y: 1068,
+        collected: false
+      },
+      gate: {
+        x: 365,
+        y: 998,
+        w: 66,
+        h: 18
+      },
+      professors: []
+    };
+
+    // Create Patrolling Teachers (Teacher Ahmadov, Teacher Abdullayev, Teacher Mammadova — no "Prof.")
+    function createProfessors() {
+      return [
+        {
+          name: "Teacher Ahmadov",
+          waypoints: [{ x: 398, y: 840 }, { x: 398, y: 645 }, { x: 225, y: 645 }, { x: 398, y: 645 }],
+          wpIndex: 0,
+          x: 398,
+          y: 840,
+          speed: 1.55,
+          angle: -Math.PI / 2,
+          visionRange: 105,
+          visionAngle: 0.55
+        },
+        {
+          name: "Teacher Mammadova",
+          waypoints: [{ x: 222, y: 580 }, { x: 222, y: 200 }, { x: 398, y: 200 }, { x: 222, y: 200 }],
+          wpIndex: 0,
+          x: 222,
+          y: 580,
+          speed: 1.65,
+          angle: -Math.PI / 2,
+          visionRange: 110,
+          visionAngle: 0.55
+        },
+        {
+          name: "Teacher Abdullayev",
+          waypoints: [{ x: 548, y: 210 }, { x: 548, y: 635 }, { x: 548, y: 830 }, { x: 548, y: 635 }],
+          wpIndex: 0,
+          x: 548,
+          y: 210,
+          speed: 1.7,
+          angle: Math.PI / 2,
+          visionRange: 110,
+          visionAngle: 0.55
+        }
+      ];
+    }
+
+    function resetGame() {
+      state = {
+        step: 0,
+        lives: 3,
+        hasCard: false,
+        gateUnlocked: false,
+        invulnerableTimer: 0,
+        gameOver: false,
+        victory: false,
+        modalOpen: false,
+        time: 0,
+        player: {
+          x: 410,
+          y: 1075,
+          r: 15,
+          speed: 3.4,
+          dirX: 0,
+          dirY: -1
+        },
+        cardItem: {
+          x: 270,
+          y: 1068,
+          collected: false
+        },
+        gate: {
+          x: 365,
+          y: 998,
+          w: 66,
+          h: 18
+        },
+        professors: createProfessors()
+      };
+
+      document.getElementById("gameOverModal").classList.add("hidden");
+      document.getElementById("gameOverModal").classList.remove("flex");
+      document.getElementById("victoryModal").classList.add("hidden");
+      document.getElementById("victoryModal").classList.remove("flex");
+      closeRoomModal();
+      updateHUD();
+      showToast("Adventure started! First, find your Student ID Card outside the gate.");
+    }
+
+    // --- UI & HUD UPDATES ---
+    function updateHUD() {
+      const hearts = "❤️".repeat(Math.max(0, state.lives)) + "🖤".repeat(Math.max(0, 3 - state.lives));
+      document.getElementById("livesDisplay").textContent = hearts;
+
+      const invCard = document.getElementById("invCard");
+      if (state.hasCard) {
+        invCard.textContent = "🪪 Student ID Card";
+        invCard.className = "px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold";
+      } else {
+        invCard.textContent = "🪪 No ID Card";
+        invCard.className = "px-2 py-0.5 rounded-md bg-slate-700/60 text-slate-400 border border-slate-600/50";
+      }
+
+      const cluesFound = Math.max(0, state.step - 1);
+      document.getElementById("invClueCount").textContent = `📜 Clues: ${Math.min(4, cluesFound)}/4`;
+
+      const currentStep = STEPS[Math.min(state.step, STEPS.length - 1)];
+      document.getElementById("stepBadge").textContent = `Stage ${state.step + 1}/6`;
+      document.getElementById("clueTitle").textContent = currentStep.title;
+      document.getElementById("clueText").textContent = currentStep.text;
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const banner = document.getElementById("toastBanner");
+      banner.textContent = msg;
+      banner.style.opacity = "1";
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.style.opacity = "0";
+      }, 3000);
+    }
+
+    // --- KEYBOARD & TOUCH CONTROLS ---
+    const keys = {};
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) {
+        e.preventDefault();
+      }
+      if ((k === "e" || k === " ") && !state.modalOpen && !state.gameOver && !state.victory) {
+        handleInteract();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    const touchDirs = { up: false, down: false, left: false, right: false };
+    document.querySelectorAll(".dpad-btn").forEach((btn) => {
+      const dir = btn.dataset.dir;
+      const start = (e) => { e.preventDefault(); touchDirs[dir] = true; };
+      const end = (e) => { e.preventDefault(); touchDirs[dir] = false; };
+      btn.addEventListener("touchstart", start, { passive: false });
+      btn.addEventListener("touchend", end, { passive: false });
+      btn.addEventListener("touchcancel", end, { passive: false });
+      btn.addEventListener("mousedown", start);
+      btn.addEventListener("mouseup", end);
+      btn.addEventListener("mouseleave", end);
+    });
+
+    document.getElementById("actionBtn").addEventListener("click", () => {
+      if (!state.modalOpen && !state.gameOver && !state.victory) handleInteract();
+    });
+    const mobActBtn = document.getElementById("mobileActionBtn");
+    mobActBtn.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      if (!state.modalOpen && !state.gameOver && !state.victory) handleInteract();
+    }, { passive: false });
+    mobActBtn.addEventListener("click", () => {
+      if (!state.modalOpen && !state.gameOver && !state.victory) handleInteract();
+    });
+
+    document.getElementById("shareInviteBtn").addEventListener("click", () => {
+      const inviteText = `🎉 I just completed the NAA Treasure Hunt and unlocked my invitation to NAA Conversation Club (NAACC)! Register: ${NAACC_CONFIG.registerUrl} • Instagram: ${NAACC_CONFIG.instagramUrl} (${NAACC_CONFIG.handle})`;
+      const tempInput = document.createElement("textarea");
+      tempInput.value = inviteText;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand("copy");
+        const fb = document.getElementById("copyFeedback");
+        fb.style.opacity = "1";
+        setTimeout(() => { fb.style.opacity = "0"; }, 3000);
+      } catch (err) {
+        // Fallback ignored
+      }
+      document.body.removeChild(tempInput);
+    });
+
+    document.getElementById("muteBtn").addEventListener("click", (e) => {
+      const isMuted = SoundFX.toggleMute();
+      e.target.textContent = isMuted ? "🔇" : "🔊";
+    });
+
+    document.getElementById("restartTopBtn").addEventListener("click", resetGame);
+    document.getElementById("retryGameBtn").addEventListener("click", resetGame);
+    document.getElementById("playAgainVictoryBtn").addEventListener("click", resetGame);
+
+    document.getElementById("toggleLegendBtn").addEventListener("click", () => {
+      const lp = document.getElementById("legendPanel");
+      lp.classList.toggle("hidden");
+    });
+
+    // --- INTERACTION LOGIC ---
+    function dist(x1, y1, x2, y2) {
+      return Math.hypot(x2 - x1, y2 - y1);
+    }
+
+    function handleInteract() {
+      const p = state.player;
+
+      // 1. Collect Student ID Card
+      if (!state.cardItem.collected && dist(p.x, p.y, state.cardItem.x, state.cardItem.y) < 48) {
+        state.cardItem.collected = true;
+        state.hasCard = true;
+        state.step = 1;
+        SoundFX.pickup();
+        updateHUD();
+        showToast("🪪 Student ID Card collected! Walk up to the Main Entrance turnstile.");
+        return;
+      }
+
+      // 2. Unlock Main Entrance Turnstile
+      const gateCenterX = state.gate.x + state.gate.w / 2;
+      const gateCenterY = state.gate.y + state.gate.h / 2;
+      if (!state.gateUnlocked && dist(p.x, p.y, gateCenterX, gateCenterY) < 60) {
+        if (!state.hasCard) {
+          SoundFX.caught();
+          showToast("⛔ Gate locked! Pick up your Student ID Card from the bench on the left first.");
+        } else {
+          state.gateUnlocked = true;
+          state.step = 2;
+          SoundFX.unlock();
+          updateHUD();
+          showToast("🔓 Turnstile unlocked! First clue: Go to Building 6 (IT Center).");
+        }
+        return;
+      }
+
+      // 3. Check Building Doors
+      let nearBuilding = null;
+      for (const b of BUILDINGS) {
+        if (dist(p.x, p.y, b.doorX, b.doorY) < 55) {
+          nearBuilding = b;
+          break;
+        }
+      }
+
+      if (!nearBuilding) {
+        showToast("Nothing to inspect nearby. Walk to the door of the building mentioned in your clue.");
+        return;
+      }
+
+      const currentStep = STEPS[state.step];
+      if (currentStep && currentStep.targetType === "building" && currentStep.targetId === nearBuilding.id) {
+        if (currentStep.isFinal) {
+          triggerVictory();
+        } else {
+          openRoomModal(currentStep);
+        }
+      } else {
+        showToast(`📍 This is Building ${nearBuilding.num} (${nearBuilding.name}). Your current clue points elsewhere!`);
+      }
+    }
+
+    // --- ROOM PUZZLE MODAL ---
+    function openRoomModal(stepObj) {
+      state.modalOpen = true;
+      const modal = document.getElementById("roomModal");
+      document.getElementById("roomModalTitle").textContent = stepObj.roomTitle;
+      document.getElementById("roomModalDesc").textContent = stepObj.roomDesc;
+
+      const optionsBox = document.getElementById("roomModalOptions");
+      optionsBox.innerHTML = "";
+
+      const qLabel = document.createElement("div");
+      qLabel.className = "text-xs font-bold text-amber-300 mb-2";
+      qLabel.textContent = "❓ " + stepObj.question;
+      optionsBox.appendChild(qLabel);
+
+      stepObj.options.forEach((opt) => {
+        const btn = document.createElement("button");
+        btn.className = "w-full text-left px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-sky-600 border border-slate-700 text-xs sm:text-sm font-semibold text-white transition cursor-pointer";
+        btn.textContent = opt.text;
+        btn.onclick = () => {
+          if (opt.correct) {
+            SoundFX.clue();
+            closeRoomModal();
+            state.step++;
+            updateHUD();
+            showToast("✅ Correct! You unlocked the next clue.");
+          } else {
+            SoundFX.caught();
+            showToast("❌ Wrong answer! Read the clue carefully and try again.");
+          }
+        };
+        optionsBox.appendChild(btn);
+      });
+
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeRoomModal() {
+      state.modalOpen = false;
+      const modal = document.getElementById("roomModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    document.getElementById("closeRoomModal").addEventListener("click", closeRoomModal);
+
+    // --- VICTORY & CONFETTI ---
+    function drawFallbackQRMatrix(container, text, size) {
+      // Deterministic offline fallback grid if CDN script is unavailable
+      const grid = 21;
+      const cell = size / grid;
+      const svgNS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+      svg.setAttribute("width", size);
+      svg.setAttribute("height", size);
+
+      const bg = document.createElementNS(svgNS, "rect");
+      bg.setAttribute("width", size);
+      bg.setAttribute("height", size);
+      bg.setAttribute("fill", "#ffffff");
+      svg.appendChild(bg);
+
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+
+      const isFinder = (r, c) =>
+        (r < 7 && c < 7) || (r < 7 && c >= grid - 7) || (r >= grid - 7 && c < 7);
+
+      for (let r = 0; r < grid; r++) {
+        for (let c = 0; c < grid; c++) {
+          let dark = false;
+          if (isFinder(r, c)) {
+            const lr = r < 7 ? r : r - (grid - 7);
+            const lc = c < 7 ? c : c - (grid - 7);
+            const border = lr === 0 || lr === 6 || lc === 0 || lc === 6;
+            const center = lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4;
+            dark = border || center;
+          } else {
+            const bit = ((hash >>> ((r * grid + c) % 31)) ^ (r * 13 + c * 7)) & 1;
+            dark = bit === 1;
+          }
+          if (dark) {
+            const rect = document.createElementNS(svgNS, "rect");
+            rect.setAttribute("x", (c * cell).toFixed(2));
+            rect.setAttribute("y", (r * cell).toFixed(2));
+            rect.setAttribute("width", (cell + 0.35).toFixed(2));
+            rect.setAttribute("height", (cell + 0.35).toFixed(2));
+            rect.setAttribute("fill", "#0f172a");
+            svg.appendChild(rect);
+          }
+        }
+      }
+      container.innerHTML = "";
+      container.appendChild(svg);
+    }
+
+    function renderPosterQRCodes() {
+      const igLinkEl = document.getElementById("instagramLinkLabel");
+      const handleEl = document.getElementById("posterHandleText");
+      const emailEl = document.getElementById("posterEmailText");
+
+      if (igLinkEl) igLinkEl.href = NAACC_CONFIG.instagramUrl;
+      if (handleEl) handleEl.textContent = NAACC_CONFIG.handle;
+      if (emailEl) emailEl.textContent = NAACC_CONFIG.email;
+
+      const igEl = document.getElementById("qrInstagramContainer");
+      if (!igEl) return;
+
+      const qrSize = window.innerWidth < 640 ? 96 : 104;
+      igEl.innerHTML = "";
+
+      // Keep Instagram QR code generated via QRCode library as before
+      if (typeof QRCode !== "undefined") {
+        new QRCode(igEl, {
+          text: NAACC_CONFIG.instagramUrl,
+          width: qrSize,
+          height: qrSize,
+          colorDark: "#0f172a",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      } else {
+        drawFallbackQRMatrix(igEl, NAACC_CONFIG.instagramUrl, qrSize);
+      }
+    }
+
+    function triggerVictory() {
+      state.victory = true;
+      SoundFX.victory();
+      renderPosterQRCodes();
+      const vModal = document.getElementById("victoryModal");
+      vModal.classList.remove("hidden");
+      vModal.classList.add("flex");
+      startConfetti();
+    }
+
+    function startConfetti() {
+      const cCanvas = document.getElementById("confettiCanvas");
+      const cCtx = cCanvas.getContext("2d");
+      cCanvas.width = cCanvas.offsetWidth || 480;
+      cCanvas.height = cCanvas.offsetHeight || 600;
+
+      const pieces = Array.from({ length: 75 }, () => ({
+        x: Math.random() * cCanvas.width,
+        y: Math.random() * cCanvas.height - cCanvas.height,
+        w: 6 + Math.random() * 6,
+        h: 8 + Math.random() * 8,
+        color: ["#0284c7", "#e11d48", "#f59e0b", "#10b981", "#1d4ed8"][Math.floor(Math.random() * 5)],
+        vy: 2 + Math.random() * 3,
+        vx: (Math.random() - 0.5) * 2,
+        rot: Math.random() * Math.PI * 2
+      }));
+
+      function animConfetti() {
+        if (!state.victory) return;
+        cCtx.clearRect(0, 0, cCanvas.width, cCanvas.height);
+        for (const p of pieces) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += 0.05;
+          if (p.y > cCanvas.height) {
+            p.y = -15;
+            p.x = Math.random() * cCanvas.width;
+          }
+          cCtx.save();
+          cCtx.translate(p.x, p.y);
+          cCtx.rotate(p.rot);
+          cCtx.fillStyle = p.color;
+          cCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          cCtx.restore();
+        }
+        requestAnimationFrame(animConfetti);
+      }
+      animConfetti();
+    }
+
+    // --- COLLISION DETECTION ---
+    function circleRectCollide(cx, cy, cr, rx, ry, rw, rh) {
+      const testX = Math.max(rx, Math.min(cx, rx + rw));
+      const testY = Math.max(ry, Math.min(cy, ry + rh));
+      const distX = cx - testX;
+      const distY = cy - testY;
+      return (distX * distX + distY * distY) <= (cr * cr);
+    }
+
+    function canMoveTo(nx, ny) {
+      const r = state.player.r;
+      if (nx < r + 20 || nx > WORLD_W - r - 20 || ny < r + 20 || ny > WORLD_H - r - 15) {
+        return false;
+      }
+
+      if (!state.gateUnlocked) {
+        if (circleRectCollide(nx, ny, r, 40, 1000, WORLD_W - 80, 14)) {
+          return false;
+        }
+      } else {
+        if (circleRectCollide(nx, ny, r, 40, 1000, state.gate.x - 40, 14)) return false;
+        if (circleRectCollide(nx, ny, r, state.gate.x + state.gate.w, 1000, WORLD_W - 40 - (state.gate.x + state.gate.w), 14)) return false;
+      }
+
+      for (const b of BUILDINGS) {
+        if (circleRectCollide(nx, ny, r, b.x, b.y, b.w, b.h)) {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    // --- GAME UPDATE LOOP ---
+    function update() {
+      if (state.gameOver || state.victory || state.modalOpen) return;
+
+      state.time += 0.05;
+      if (state.invulnerableTimer > 0) {
+        state.invulnerableTimer--;
+      }
+
+      let dx = 0;
+      let dy = 0;
+      if (keys["w"] || keys["arrowup"] || touchDirs.up) dy -= 1;
+      if (keys["s"] || keys["arrowdown"] || touchDirs.down) dy += 1;
+      if (keys["a"] || keys["arrowleft"] || touchDirs.left) dx -= 1;
+      if (keys["d"] || keys["arrowright"] || touchDirs.right) dx += 1;
+
+      const currentSpeed = keys["shift"] ? state.player.speed * 1.45 : state.player.speed;
+
+      if (dx !== 0 || dy !== 0) {
+        const len = Math.hypot(dx, dy);
+        dx /= len;
+        dy /= len;
+        state.player.dirX = dx;
+        state.player.dirY = dy;
+
+        const nextX = state.player.x + dx * currentSpeed;
+        const nextY = state.player.y + dy * currentSpeed;
+
+        if (canMoveTo(nextX, state.player.y)) state.player.x = nextX;
+        if (canMoveTo(state.player.x, nextY)) state.player.y = nextY;
+      }
+
+      // Teachers Patrol & Vision Cone Detection
+      for (const prof of state.professors) {
+        const target = prof.waypoints[prof.wpIndex];
+        const pdx = target.x - prof.x;
+        const pdy = target.y - prof.y;
+        const d = Math.hypot(pdx, pdy);
+
+        if (d < 4) {
+          prof.wpIndex = (prof.wpIndex + 1) % prof.waypoints.length;
+        } else {
+          prof.x += (pdx / d) * prof.speed;
+          prof.y += (pdy / d) * prof.speed;
+          prof.angle = Math.atan2(pdy, pdx);
+        }
+
+        if (state.gateUnlocked && state.invulnerableTimer === 0) {
+          const distToPlayer = dist(prof.x, prof.y, state.player.x, state.player.y);
+          if (distToPlayer < prof.visionRange) {
+            const angleToPlayer = Math.atan2(state.player.y - prof.y, state.player.x - prof.x);
+            let angleDiff = Math.abs(angleToPlayer - prof.angle);
+            if (angleDiff > Math.PI) angleDiff = 2 * Math.PI - angleDiff;
+
+            if (angleDiff < prof.visionAngle) {
+              SoundFX.caught();
+              state.lives--;
+              state.invulnerableTimer = 110;
+              updateHUD();
+
+              if (state.lives <= 0) {
+                state.gameOver = true;
+                document.getElementById("gameOverModal").classList.remove("hidden");
+                document.getElementById("gameOverModal").classList.add("flex");
+              } else {
+                state.player.x = 398;
+                state.player.y = 950;
+                showToast(`⚠️ ${prof.name} spotted you! "Where are you rushing off to?" (-1 Energy)`);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // --- CANVAS RENDERING ---
+    function resizeCanvas() {
+      const rect = wrapper.getBoundingClientRect();
+      canvas.width = Math.max(320, rect.width);
+      canvas.height = Math.max(420, rect.height);
+    }
+    window.addEventListener("resize", resizeCanvas);
+
+    function drawRoundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.closePath();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const zoom = canvas.width < 600 ? 0.78 : 0.92;
+      const viewW = canvas.width / zoom;
+      const viewH = canvas.height / zoom;
+
+      let camX = state.player.x - viewW / 2;
+      let camY = state.player.y - viewH / 2;
+      camX = Math.max(0, Math.min(WORLD_W - viewW, camX));
+      camY = Math.max(0, Math.min(WORLD_H - viewH, camY));
+
+      ctx.save();
+      ctx.scale(zoom, zoom);
+      ctx.translate(-camX, -camY);
+
+      // 1. Campus Green Lawns
+      ctx.fillStyle = "#5a9a3c";
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      ctx.fillStyle = "#4f8b33";
+      for (let gx = 40; gx < WORLD_W - 40; gx += 80) {
+        ctx.fillRect(gx, 40, 36, WORLD_H - 140);
+      }
+
+      // 2. Mini Stadium / Sports Field
+      ctx.fillStyle = "#68b046";
+      drawRoundRect(585, 430, 125, 165, 8);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.75)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(595, 440, 105, 145);
+      ctx.beginPath();
+      ctx.moveTo(595, 512);
+      ctx.lineTo(700, 512);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(647, 512, 16, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 3. Campus Walkways
+      ctx.fillStyle = "#e2e8f0";
+      for (const path of PATHS) {
+        drawRoundRect(path.x, path.y, path.w, path.h, 6);
+        ctx.fill();
+      }
+
+      // 4. Perimeter Fence & Main Entrance Turnstile
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(40, 1000, state.gate.x - 40, 14);
+      ctx.fillRect(state.gate.x + state.gate.w, 1000, WORLD_W - 40 - (state.gate.x + state.gate.w), 14);
+
+      if (!state.gateUnlocked) {
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(state.gate.x, state.gate.y + 3, state.gate.w, 10);
+      } else {
+        ctx.fillStyle = "rgba(16, 185, 129, 0.25)";
+        ctx.fillRect(state.gate.x, state.gate.y, state.gate.w, 16);
+      }
+
+      // "ENTRANCE (NAA)" Sign
+      ctx.fillStyle = "#0284c7";
+      drawRoundRect(338, 1024, 120, 26, 13);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 11px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("⬆ ENTRANCE (NAA)", 398, 1041);
+
+      // Outdoor Bench (Where Student ID Card is located)
+      ctx.fillStyle = "#92400e";
+      drawRoundRect(245, 1060, 50, 16, 4);
+      ctx.fill();
+
+      // Glowing Student ID Card
+      if (!state.cardItem.collected) {
+        const pulse = 1 + Math.sin(state.time * 2) * 0.2;
+        ctx.save();
+        ctx.translate(state.cardItem.x, state.cardItem.y);
+        ctx.scale(pulse, pulse);
+        ctx.fillStyle = "rgba(250, 204, 21, 0.35)";
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#facc15";
+        drawRoundRect(-11, -7, 22, 14, 3);
+        ctx.fill();
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(-8, -3, 6, 6);
+        ctx.fillRect(0, -3, 8, 2);
+        ctx.fillRect(0, 1, 6, 2);
+        ctx.restore();
+      }
+
+      // 5. Campus Buildings
+      const activeStep = STEPS[state.step];
+      for (const b of BUILDINGS) {
+        const isTarget = activeStep && activeStep.targetType === "building" && activeStep.targetId === b.id;
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
+        drawRoundRect(b.x + 5, b.y + 6, b.w, b.h, 8);
+        ctx.fill();
+
+        ctx.fillStyle = b.color;
+        drawRoundRect(b.x, b.y, b.w, b.h, 8);
+        ctx.fill();
+
+        if (isTarget) {
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = "#94a3b8";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        const cx = b.x + b.w / 2;
+        const cy = b.y + b.h / 2 - 6;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 15, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "800 13px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(b.num, cx, cy + 1);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "600 10px Inter, sans-serif";
+        ctx.fillText(b.name, cx, cy + 24);
+
+        ctx.fillStyle = isTarget ? "#38bdf8" : "#cbd5e1";
+        ctx.beginPath();
+        ctx.arc(b.doorX, b.doorY, isTarget ? 7 : 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6. Trees
+      for (const t of TREES) {
+        ctx.fillStyle = "#2d5a1e";
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#3f7d2b";
+        ctx.beginPath();
+        ctx.arc(t.x - 4, t.y - 4, t.r * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 7. Patrolling Teachers (Teacher Ahmadov, Teacher Abdullayev, Teacher Mammadova)
+      for (const prof of state.professors) {
+        ctx.save();
+        ctx.translate(prof.x, prof.y);
+        ctx.fillStyle = "rgba(244, 63, 94, 0.24)";
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, prof.visionRange, prof.angle - prof.visionAngle, prof.angle + prof.visionAngle);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#e11d48";
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "13px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("👨‍🏫", 0, 1);
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        drawRoundRect(-54, -28, 108, 15, 4);
+        ctx.fill();
+        ctx.fillStyle = "#fda4af";
+        ctx.font = "bold 9px Inter, sans-serif";
+        ctx.fillText(prof.name, 0, -20);
+        ctx.restore();
+      }
+
+      // 8. Protagonist: STUDENT
+      const p = state.player;
+      const blink = state.invulnerableTimer > 0 && Math.floor(state.invulnerableTimer / 6) % 2 === 0;
+      if (!blink) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+
+        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.beginPath();
+        ctx.arc(2, 4, p.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#0284c7";
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.font = "15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("🎒", 0, 1);
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        drawRoundRect(-28, -29, 56, 15, 4);
+        ctx.fill();
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "bold 9px Inter, sans-serif";
+        ctx.fillText("Student", 0, -21);
+
+        ctx.restore();
+      }
+
+      drawInteractionHint();
+
+      ctx.restore();
+    }
+
+    function drawInteractionHint() {
+      const p = state.player;
+      let hintText = null;
+      let hx = p.x;
+      let hy = p.y - 38;
+
+      if (!state.cardItem.collected && dist(p.x, p.y, state.cardItem.x, state.cardItem.y) < 48) {
+        hintText = "🪪 Take ID Card [E]";
+      } else if (!state.gateUnlocked && dist(p.x, p.y, state.gate.x + 33, state.gate.y + 9) < 60) {
+        hintText = state.hasCard ? "🔓 Scan Card [E]" : "⛔ ID Card Needed [E]";
+      } else {
+        for (const b of BUILDINGS) {
+          if (dist(p.x, p.y, b.doorX, b.doorY) < 55) {
+            hintText = `🚪 Enter Bldg ${b.num} [E]`;
+            break;
+          }
+        }
+      }
+
+      if (hintText) {
+        ctx.fillStyle = "#0f172a";
+        drawRoundRect(hx - 64, hy - 12, 128, 22, 11);
+        ctx.fill();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 10px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(hintText, hx, hy - 1);
+      }
+    }
+
+    function gameLoop() {
+      update();
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      renderPosterQRCodes();
+      resetGame();
+      gameLoop();
+    };
+  </script>
+</body>
+</html>
